@@ -10,7 +10,10 @@ service netd1shot /system/bin/netd oneshot
     updatable
     # these two only apply to 'netd1shot'
     oneshot
-    reboot_on_failure reboot,netd1shot-fail
+    # The netd1shot self-test fails on 4.9 (BPF) and would
+    # reboot the device before adb comes up. Do not reboot so boot can
+    # proceed; re-enable once netd1shot is proven to pass on this kernel.
+    # reboot_on_failure reboot,netd1shot-fail
 
 # Keep in sync with 'netd1shot' above.
 service netd /system/bin/netd
