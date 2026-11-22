@@ -106,11 +106,11 @@ rtattr RTATTR_PRIO      = { U16_RTA_LENGTH(sizeof(uint32_t)),           RTA_PRIO
 
 // One or more nested attributes in the RTA_METRICS attribute.
 rtattr RTATTRX_MTU      = { U16_RTA_LENGTH(sizeof(uint32_t)),           RTAX_MTU};
-constexpr size_t RTATTRX_MTU_SIZE = RTA_SPACE(sizeof(uint32_t));
-
-// The RTA_METRICS attribute itself.
-constexpr size_t RTATTR_METRICS_SIZE = RTATTRX_MTU_SIZE;
-rtattr RTATTR_METRICS   = { U16_RTA_LENGTH(RTATTR_METRICS_SIZE),         RTA_METRICS };
+rtattr RTATTRX_INITCWND = { U16_RTA_LENGTH(sizeof(uint32_t)),           RTAX_INITCWND};
+rtattr RTATTRX_INITRWND = { U16_RTA_LENGTH(sizeof(uint32_t)),           RTAX_INITRWND};
+constexpr size_t RTATTRX_U32_SIZE = RTA_SPACE(sizeof(uint32_t));
+constexpr uint32_t SARING_DEFAULT_INITCWND = 32;
+constexpr uint32_t SARING_DEFAULT_INITRWND = 64;
 
 uint8_t PADDING_BUFFER[RTA_ALIGNTO] = {0, 0, 0, 0};
 
@@ -439,6 +439,16 @@ int modifyIpRoute(uint16_t action, uint16_t flags, uint32_t table, const char* i
     rtattr rtaDst     = { U16_RTA_LENGTH(rawLength), RTA_DST };
     rtattr rtaGateway = { U16_RTA_LENGTH(rawLength), RTA_GATEWAY };
 
+    // Raise TCP initcwnd/initrwnd on unicast default routes to save 1-2 RTTs per new
+    // connection on mobile/Wi-Fi links.
+    const bool setInitWin = (action == RTM_NEWROUTE && type == RTN_UNICAST &&
+                             prefixLength == 0 && nexthop != nullptr);
+    uint32_t initCwnd = SARING_DEFAULT_INITCWND;
+    uint32_t initRwnd = SARING_DEFAULT_INITRWND;
+    const size_t metricsSize =
+            (mtu != 0 ? RTATTRX_U32_SIZE : 0) + (setInitWin ? 2 * RTATTRX_U32_SIZE : 0);
+    rtattr rtaMetrics = { U16_RTA_LENGTH(metricsSize), RTA_METRICS };
+
     iovec iov[] = {
             {nullptr, 0},
             {&route, sizeof(route)},
@@ -450,9 +460,13 @@ int modifyIpRoute(uint16_t action, uint16_t flags, uint32_t table, const char* i
             {&ifindex, interface != OIF_NONE ? sizeof(ifindex) : 0},
             {&rtaGateway, nexthop ? sizeof(rtaGateway) : 0},
             {rawNexthop, nexthop ? static_cast<size_t>(rawLength) : 0},
-            {&RTATTR_METRICS, mtu != 0 ? sizeof(RTATTR_METRICS) : 0},
+            {&rtaMetrics, metricsSize != 0 ? sizeof(rtaMetrics) : 0},
             {&RTATTRX_MTU, mtu != 0 ? sizeof(RTATTRX_MTU) : 0},
             {&mtu, mtu != 0 ? sizeof(mtu) : 0},
+            {&RTATTRX_INITCWND, setInitWin ? sizeof(RTATTRX_INITCWND) : 0},
+            {&initCwnd, setInitWin ? sizeof(initCwnd) : 0},
+            {&RTATTRX_INITRWND, setInitWin ? sizeof(RTATTRX_INITRWND) : 0},
+            {&initRwnd, setInitWin ? sizeof(initRwnd) : 0},
             {&RTATTR_PRIO, priority != 0 ? sizeof(RTATTR_PRIO) : 0},
             {&priority, priority != 0 ? sizeof(priority) : 0},
     };
