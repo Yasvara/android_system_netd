@@ -42,6 +42,17 @@ class OemNetdListener : public BnOemNetd {
     ::android::binder::Status registerOemUnsolicitedEventListener(
             const ::android::sp<IOemNetdUnsolicitedEventListener>& listener) override;
 
+    ::android::binder::Status saringBegin() override;
+    ::android::binder::Status saringAppend(const std::vector<uint8_t>& chunk) override;
+    ::android::binder::Status saringCommit(int64_t* names) override;
+    ::android::binder::Status saringConfigure(bool enabled,
+                                              const std::vector<int32_t>& exemptAppIds,
+                                              int32_t pauseSeconds) override;
+    ::android::binder::Status saringSetOptions(int32_t dnsMode, int32_t safesearch,
+                                               const std::vector<int32_t>& blockedAppIds) override;
+    ::android::binder::Status saringStats(std::vector<int64_t>* stats) override;
+    ::android::binder::Status saringLog(bool clear, std::vector<std::string>* log) override;
+
   private:
     std::mutex mOemUnsolicitedMutex;
 

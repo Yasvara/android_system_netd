@@ -18,6 +18,11 @@
 
 #include "OemNetdListener.h"
 
+#include <binder/IPCThreadState.h>
+#include <private/android_filesystem_config.h>
+
+#include "SaringController.h"
+
 namespace com {
 namespace android {
 namespace internal {
@@ -39,6 +44,63 @@ namespace net {
         const ::android::sp<IOemNetdUnsolicitedEventListener>& listener) {
     registerOemUnsolicitedEventListenerInternal(listener);
     listener->onRegistered();
+    return ::android::binder::Status::ok();
+}
+
+namespace {
+
+::android::binder::Status systemOnly() {
+    const uid_t uid = ::android::IPCThreadState::self()->getCallingUid();
+    if (uid == AID_SYSTEM || uid == AID_ROOT) return ::android::binder::Status::ok();
+    return ::android::binder::Status::fromExceptionCode(::android::binder::Status::EX_SECURITY);
+}
+
+::android::binder::Status failed() {
+    return ::android::binder::Status::fromExceptionCode(
+            ::android::binder::Status::EX_ILLEGAL_STATE);
+}
+
+}  // namespace
+
+::android::binder::Status OemNetdListener::saringBegin() {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    return ::android::net::saring::begin() ? ::android::binder::Status::ok() : failed();
+}
+
+::android::binder::Status OemNetdListener::saringAppend(const std::vector<uint8_t>& chunk) {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    return ::android::net::saring::append(chunk) ? ::android::binder::Status::ok() : failed();
+}
+
+::android::binder::Status OemNetdListener::saringCommit(int64_t* names) {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    *names = ::android::net::saring::commit();
+    return ::android::binder::Status::ok();
+}
+
+::android::binder::Status OemNetdListener::saringConfigure(
+        bool enabled, const std::vector<int32_t>& exemptAppIds, int32_t pauseSeconds) {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    ::android::net::saring::configure(enabled, exemptAppIds, pauseSeconds);
+    return ::android::binder::Status::ok();
+}
+
+::android::binder::Status OemNetdListener::saringSetOptions(
+        int32_t dnsMode, int32_t safesearch, const std::vector<int32_t>& blockedAppIds) {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    ::android::net::saring::setOptions(dnsMode, safesearch, blockedAppIds);
+    return ::android::binder::Status::ok();
+}
+
+::android::binder::Status OemNetdListener::saringStats(std::vector<int64_t>* stats) {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    *stats = ::android::net::saring::stats();
+    return ::android::binder::Status::ok();
+}
+
+::android::binder::Status OemNetdListener::saringLog(bool clear, std::vector<std::string>* log) {
+    if (auto s = systemOnly(); !s.isOk()) return s;
+    *log = ::android::net::saring::log(clear);
     return ::android::binder::Status::ok();
 }
 

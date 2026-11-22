@@ -24,6 +24,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <atomic>
 #include <chrono>
 #include <cinttypes>
 #include <mutex>
@@ -50,6 +51,7 @@
 #include "NetdNativeService.h"
 #include "NetlinkManager.h"
 #include "Process.h"
+#include "SaringController.h"
 
 #include "NetdUpdatablePublic.h"
 #include "netd_resolv/resolv.h"
@@ -95,16 +97,27 @@ int tagSocketCallback(int sockFd, uint32_t tag, uid_t uid, pid_t) {
     return libnetd_updatable_tagSocket(sockFd, tag, uid, AID_DNS);
 }
 
-bool evaluateDomainNameCallback(const android_net_context& netcontext, const char* /*name*/) {
+bool evaluateDomainNameCallback(const android_net_context& netcontext, const char* name) {
+    // Yasvara: one-shot handshake handing SaringDnsOps into libnetd_resolv across the APEX seam.
+    if (netcontext.app_netid == android::net::saring::kOpsMagic &&
+        netcontext.uid == android::net::saring::kOpsMagic && netcontext.pid == getpid() &&
+        name != nullptr) {
+        static std::atomic<bool> handed{false};
+        if (!handed.exchange(true, std::memory_order_acq_rel)) {
+            *reinterpret_cast<const void**>(const_cast<char*>(name)) =
+                    android::net::saring::dnsOps();
+            return true;
+        }
+        return false;
+    }
+
     // OEMs should NOT modify IF statement, or DNS control provided by mainline modules may break.
     if (!gCtls->netCtrl.isUidAllowed(netcontext.app_netid, netcontext.uid)) {
         ALOGI("uid %d is not allowed to use netid %u", netcontext.uid, netcontext.app_netid);
         return false;
     }
 
-    // Add OEM customization from here
-    // ...
-    return true;
+    return android::net::saring::evaluateDomain(netcontext.uid, name);
 }
 
 bool initDnsResolver() {
@@ -115,6 +128,7 @@ bool initDnsResolver() {
             .tagSocket = &tagSocketCallback,
             .evaluate_domain_name = &evaluateDomainNameCallback,
     };
+    android::net::saring::init();
     return resolv_init(&callbacks);
 }
 

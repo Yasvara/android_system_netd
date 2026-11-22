@@ -31,4 +31,19 @@ interface IOemNetd {
     * @param listener oem unsolicited event listener to register
     */
     void registerOemUnsolicitedEventListener(IOemNetdUnsolicitedEventListener listener);
+
+    /**
+     * Name filtering. A new table is sent as begin, appends and commit, which returns the
+     * number of names now in use or -1 when the table was refused.
+     */
+    void saringBegin();
+    void saringAppend(in byte[] chunk);
+    long saringCommit();
+    void saringConfigure(boolean enabled, in int[] exemptAppIds, int pauseSeconds);
+    /** Encrypted upstream mode (0=System, 1=Cloudflare, 2=Google), SafeSearch (0=Off, 1=Strict), blocked telemetry appIds. */
+    void saringSetOptions(int dnsMode, int safesearch, in int[] blockedAppIds);
+    /** Lookups checked, lookups refused, names, table creation time, cache hits, poison blocked. */
+    long[] saringStats();
+    /** "time\tuid\tcount\tname" per refused name, oldest first. */
+    @utf8InCpp String[] saringLog(boolean clear);
 }

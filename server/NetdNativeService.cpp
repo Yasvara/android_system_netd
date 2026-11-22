@@ -44,6 +44,7 @@
 #include "Permission.h"
 #include "Process.h"
 #include "RouteController.h"
+#include "SaringController.h"
 #include "SockDiag.h"
 #include "UidRanges.h"
 #include "android/net/BnNetd.h"
@@ -315,6 +316,9 @@ binder::Status NetdNativeService::networkDestroy(int32_t netId) {
 binder::Status NetdNativeService::networkAddInterface(int32_t netId, const std::string& iface) {
     ENFORCE_NETWORK_STACK_PERMISSIONS();
     int ret = gCtls->netCtrl.addInterfaceToNetwork(netId, iface.c_str());
+    if (ret == 0 && static_cast<unsigned>(netId) == gCtls->netCtrl.getDefaultNetwork()) {
+        android::net::saring::onNetworkChange(static_cast<uint32_t>(netId), true);
+    }
     return statusFromErrcode(ret);
 }
 
@@ -346,6 +350,9 @@ binder::Status NetdNativeService::networkAddUidRangesParcel(const NativeUidRange
     ENFORCE_NETWORK_STACK_PERMISSIONS();
     int ret = gCtls->netCtrl.addUsersToNetwork(config.netId, UidRanges(config.uidRanges),
                                                config.subPriority);
+    if (ret == 0 && config.subPriority == UidRanges::SUB_PRIORITY_LOWEST) {
+        android::net::saring::onNetworkChange(static_cast<uint32_t>(config.netId));
+    }
     return statusFromErrcode(ret);
 }
 

@@ -103,6 +103,7 @@ cc_defaults {
         "libbase",
         "libbinder",
         "libbinder_ndk",
+        "libcrypto",
         "libcutils",
         "libdl",
         "libhidlbase",
@@ -114,6 +115,7 @@ cc_defaults {
         "libpcap",
         "libprocessgroup",
         "libselinux",
+        "libssl",
         "libsysutils",
         "libutils",
         "mdns_aidl_interface-V1-cpp",
@@ -124,6 +126,7 @@ cc_defaults {
     static_libs: [
         "libip_checksum",
         "libnetd_server",
+        "libsaring_ffi",
         "libtcutils",
         "android.net.platform.flags-aconfig-cc",
     ],
