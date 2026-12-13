@@ -8,7 +8,8 @@ service netd1shot /system/bin/netd oneshot
     group root net_admin
     rlimit memlock 1073741824 1073741824
     updatable
-    # these two only apply to 'netd1shot'
+    # these only apply to 'netd1shot'
+    file /dev/kmsg w
     oneshot
     # The netd1shot self-test fails on 4.9 (BPF) and would
     # reboot the device before adb comes up. Do not reboot so boot can
