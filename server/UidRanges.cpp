@@ -17,6 +17,7 @@
 #include "UidRanges.h"
 
 #include "NetdConstants.h"
+#include "netd_rs.h"
 
 #include <inttypes.h>
 #include <limits.h>
@@ -37,12 +38,6 @@ namespace {
 bool compUidRangeParcel(const UidRangeParcel& lhs, const UidRangeParcel& rhs) {
     return lhs.start != rhs.start ? (lhs.start < rhs.start) : (lhs.stop < rhs.stop);
 };
-
-// Check whether two uid ranges have overlapped uid. For any uid included in both ranges, it is
-// considered as overlap.
-bool isOverlapped(const UidRangeParcel& r1, const UidRangeParcel& r2) {
-    return (r1.stop >= r2.start) && (r1.start <= r2.stop);
-}
 
 UidRangeParcel makeUidRangeParcel(int start, int stop) {
     UidRangeParcel res;
@@ -81,36 +76,9 @@ const std::vector<UidRangeParcel>& UidRanges::getRanges() const {
 bool UidRanges::parseFrom(int argc, char* argv[]) {
     mRanges.clear();
     for (int i = 0; i < argc; ++i) {
-        if (!*argv[i]) {
-            // The UID string is empty.
-            return false;
-        }
-        char* endPtr;
-        uid_t uidStart = strtoul(argv[i], &endPtr, 0);
-        uid_t uidEnd;
-        if (!*endPtr) {
-            // Found a single UID. The range contains just the one UID.
-            uidEnd = uidStart;
-        } else if (*endPtr == '-') {
-            if (!*++endPtr) {
-                // Unexpected end of string.
-                return false;
-            }
-            uidEnd = strtoul(endPtr, &endPtr, 0);
-            if (*endPtr) {
-                // Illegal trailing chars.
-                return false;
-            }
-            if (uidEnd < uidStart) {
-                // Invalid order.
-                return false;
-            }
-        } else {
-            // Not a single uid, not a range. Found some other illegal char.
-            return false;
-        }
-        if (uidStart == INVALID_UID || uidEnd == INVALID_UID) {
-            // Invalid UIDs.
+        int32_t uidStart = -1;
+        int32_t uidEnd = -1;
+        if (!netd_rs_parse_uid_range(argv[i], &uidStart, &uidEnd)) {
             return false;
         }
         mRanges.push_back(makeUidRangeParcel(uidStart, uidEnd));
@@ -136,15 +104,22 @@ void UidRanges::remove(const UidRanges& other) {
 }
 
 bool UidRanges::overlapsSelf() const {
-    // Compare each element one by one
-    for (size_t i = 0; i < mRanges.size(); i++) {
-        for (size_t j = i + 1; j < mRanges.size(); j++) {
-            if (isOverlapped(mRanges[i], mRanges[j])) {
-                return true;
-            }
+    const size_t n = mRanges.size();
+    if (n < 2) return false;
+    if (n <= 64) {
+        NetdRsUidRange stackBuf[64];
+        for (size_t i = 0; i < n; ++i) {
+            stackBuf[i].start = mRanges[i].start;
+            stackBuf[i].stop = mRanges[i].stop;
         }
+        return netd_rs_uid_ranges_overlaps_self(stackBuf, n);
     }
-    return false;
+    std::vector<NetdRsUidRange> heapBuf(n);
+    for (size_t i = 0; i < n; ++i) {
+        heapBuf[i].start = mRanges[i].start;
+        heapBuf[i].stop = mRanges[i].stop;
+    }
+    return netd_rs_uid_ranges_overlaps_self(heapBuf.data(), n);
 }
 
 std::string UidRanges::toString() const {

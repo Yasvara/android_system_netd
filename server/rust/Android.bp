@@ -1,0 +1,45 @@
+// Copyright (C) 2026 Yasvara OS
+// SPDX-License-Identifier: Apache-2.0
+
+package {
+    default_applicable_licenses: ["system_netd_license"],
+}
+
+cc_library_headers {
+    name: "libnetd_rs_headers",
+    export_include_dirs: ["include"],
+    host_supported: true,
+}
+
+rust_ffi_static {
+    name: "libnetd_rs",
+    crate_name: "netd_rs",
+    srcs: ["src/lib.rs"],
+    defaults: ["yasvara_hw_rust_defaults"],
+    host_supported: true,
+    target: {
+        darwin: {
+            enabled: false,
+        },
+    },
+}
+
+rust_library_rlib {
+    name: "libnetd_rs_rlib",
+    crate_name: "netd_rs",
+    srcs: ["src/lib.rs"],
+    defaults: ["yasvara_hw_rust_defaults"],
+    host_supported: true,
+    target: {
+        darwin: {
+            enabled: false,
+        },
+    },
+}
+
+rust_test_host {
+    name: "libnetd_rs_test",
+    crate_name: "netd_rs_test",
+    srcs: ["src/lib.rs"],
+    edition: "2021",
+}

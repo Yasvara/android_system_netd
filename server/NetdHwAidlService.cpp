@@ -151,6 +151,14 @@ ScopedAStatus NetdHwAidlService::addInterfaceToOemNetwork(int64_t networkHandle,
     unsigned netId = netHandleToNetId(networkHandle);
     RETURN_IF_NOT_OEM_NETWORK(netId);
 
+    // Prevent vendor daemons (e.g., nicmd/libnicm_modemproxy) from hijacking
+    // ConnectivityService-managed cellular rmnet_data* interfaces into OEM NetId 1..50.
+    if (ifname.rfind("rmnet_data", 0) == 0) {
+        ALOGW("Rejecting OEM netId %u addInterface for cellular iface %s",
+              netId, ifname.c_str());
+        return ScopedAStatus::fromServiceSpecificError(STATUS_PERMISSION_DENIED);
+    }
+
     auto ret = gCtls->netCtrl.addInterfaceToNetwork(netId, ifname.c_str());
     if (ret != 0) {
         return ScopedAStatus::fromServiceSpecificError(toHalStatus(ret));

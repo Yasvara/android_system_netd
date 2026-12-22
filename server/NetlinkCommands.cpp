@@ -27,6 +27,7 @@
 
 #include "NetdConstants.h"
 #include "NetlinkCommands.h"
+#include "netd_rs.h"
 
 namespace android {
 namespace net {
@@ -213,15 +214,9 @@ int rtNetlinkFlush(uint16_t getAction, uint16_t deleteAction, const char* what,
 }
 
 uint32_t getRtmU32Attribute(const nlmsghdr* nlh, int attribute) {
-    uint32_t rta_len = RTM_PAYLOAD(nlh);
-    rtmsg *msg = reinterpret_cast<rtmsg *>(NLMSG_DATA(nlh));
-    rtattr *rta = reinterpret_cast<rtattr *> RTM_RTA(msg);
-    for (; RTA_OK(rta, rta_len); rta = RTA_NEXT(rta, rta_len)) {
-        if (rta->rta_type == attribute) {
-            return *(static_cast<uint32_t *>(RTA_DATA(rta)));
-        }
-    }
-    return 0;
+    if (nlh == nullptr) return 0;
+    return netd_rs_get_rtm_u32_attr(reinterpret_cast<const uint8_t*>(nlh),
+                                    static_cast<size_t>(nlh->nlmsg_len), attribute);
 }
 
 }  // namespace net

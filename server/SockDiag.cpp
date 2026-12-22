@@ -39,6 +39,7 @@
 #include <netdutils/Stopwatch.h>
 
 #include "Permission.h"
+#include "netd_rs.h"
 
 #ifndef SOCK_DESTROY
 #define SOCK_DESTROY 21
@@ -229,23 +230,23 @@ int SockDiag::readDiagMsgWithTcpInfo(const TcpInfoReader& tcpInfoReader) {
             ALOGE("expected nlmsg_type=SOCK_DIAG_BY_FAMILY, got nlmsg_type=%d", nlh->nlmsg_type);
             return;
         }
+        NetdRsInetDiagAttrs parsed = {};
+        if (!netd_rs_parse_inet_diag_attrs(reinterpret_cast<const uint8_t*>(nlh),
+                                           static_cast<size_t>(nlh->nlmsg_len), &parsed)) {
+            return;
+        }
         Fwmark mark;
+        if (parsed.has_mark) {
+            mark.intValue = parsed.fwmark;
+        }
         struct tcp_info *tcpinfo = nullptr;
         uint32_t tcpinfoLength = 0;
-        inet_diag_msg *msg = reinterpret_cast<inet_diag_msg *>(NLMSG_DATA(nlh));
-        uint32_t attr_len = nlh->nlmsg_len - NLMSG_LENGTH(sizeof(*msg));
-        struct rtattr *attr = reinterpret_cast<struct rtattr*>(msg+1);
-        while (RTA_OK(attr, attr_len)) {
-            if (attr->rta_type == INET_DIAG_INFO) {
-                tcpinfo = reinterpret_cast<struct tcp_info*>(RTA_DATA(attr));
-                tcpinfoLength = RTA_PAYLOAD(attr);
-            }
-            if (attr->rta_type == INET_DIAG_MARK) {
-                mark.intValue = *reinterpret_cast<uint32_t*>(RTA_DATA(attr));
-            }
-            attr = RTA_NEXT(attr, attr_len);
+        if (parsed.has_tcp_info) {
+            tcpinfo = reinterpret_cast<struct tcp_info*>(
+                    reinterpret_cast<uint8_t*>(nlh) + parsed.tcp_info_offset);
+            tcpinfoLength = parsed.tcp_info_len;
         }
-
+        inet_diag_msg *msg = reinterpret_cast<inet_diag_msg *>(NLMSG_DATA(nlh));
         tcpInfoReader(mark, msg, tcpinfo, tcpinfoLength);
     };
 
@@ -254,24 +255,10 @@ int SockDiag::readDiagMsgWithTcpInfo(const TcpInfoReader& tcpInfoReader) {
 
 // Determines whether a socket is a loopback socket. Does not check socket state.
 bool SockDiag::isLoopbackSocket(const inet_diag_msg *msg) {
-    switch (msg->idiag_family) {
-        case AF_INET:
-            // Old kernels only copy the IPv4 address and leave the other 12 bytes uninitialized.
-            return IN_LOOPBACK(htonl(msg->id.idiag_src[0])) ||
-                   IN_LOOPBACK(htonl(msg->id.idiag_dst[0])) ||
-                   msg->id.idiag_src[0] == msg->id.idiag_dst[0];
-
-        case AF_INET6: {
-            const struct in6_addr *src = (const struct in6_addr *) &msg->id.idiag_src;
-            const struct in6_addr *dst = (const struct in6_addr *) &msg->id.idiag_dst;
-            return (IN6_IS_ADDR_V4MAPPED(src) && IN_LOOPBACK(src->s6_addr32[3])) ||
-                   (IN6_IS_ADDR_V4MAPPED(dst) && IN_LOOPBACK(dst->s6_addr32[3])) ||
-                   IN6_IS_ADDR_LOOPBACK(src) || IN6_IS_ADDR_LOOPBACK(dst) ||
-                   !memcmp(src, dst, sizeof(*src));
-        }
-        default:
-            return false;
-    }
+    if (msg == nullptr) return false;
+    return netd_rs_is_loopback_socket(msg->idiag_family,
+                                      reinterpret_cast<const uint8_t*>(&msg->id.idiag_src),
+                                      reinterpret_cast<const uint8_t*>(&msg->id.idiag_dst));
 }
 
 int SockDiag::sockDestroy(uint8_t proto, const inet_diag_msg *msg) {

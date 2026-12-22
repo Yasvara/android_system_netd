@@ -37,6 +37,7 @@
 #include "IptablesRestoreController.h"
 #include "NetlinkManager.h"
 #include "WakeupController.h"
+#include "netd_rs.h"
 
 namespace android {
 namespace net {
@@ -50,67 +51,16 @@ const char WakeupController::LOCAL_MANGLE_INPUT[] = "wakeupctrl_mangle_INPUT";
 const uint32_t WakeupController::kDefaultPacketCopyRange =
         sizeof(struct tcphdr) + sizeof(struct ip6_hdr);
 
-static void extractIpPorts(WakeupController::ReportArgs& args, Slice payload) {
-    switch (args.ipNextHeader) {
-        case IPPROTO_TCP: {
-            struct tcphdr header;
-            if (extract(payload, header) < sizeof(struct tcphdr)) {
-                return;
-            }
-            args.srcPort = ntohs(header.th_sport);
-            args.dstPort = ntohs(header.th_dport);
-            break;
-        }
-        case IPPROTO_UDP: {
-            struct udphdr header;
-            if (extract(payload, header) < sizeof(struct udphdr)) {
-                return;
-            }
-            args.srcPort = ntohs(header.uh_sport);
-            args.dstPort = ntohs(header.uh_dport);
-            break;
-        }
-        default:
-            break;
-    }
-}
-
 static void extractIpHeader(WakeupController::ReportArgs& args, Slice payload) {
-    switch (args.ethertype) {
-        case ETH_P_IP: {
-            struct iphdr header;
-            if (extract(payload, header) < sizeof(struct iphdr)) {
-                return;
-            }
-            args.ipNextHeader = header.protocol;
-            char addr[INET_ADDRSTRLEN] = {};
-            inet_ntop(AF_INET, &header.saddr, addr, sizeof(addr));
-            args.srcIp = addr;
-            inet_ntop(AF_INET, &header.daddr, addr, sizeof(addr));
-            args.dstIp = addr;
-            extractIpPorts(args, drop(payload, header.ihl * 4)); // ipv4 IHL counts 32 bit words.
-            break;
-        }
-        case ETH_P_IPV6: {
-            struct ip6_hdr header;
-            if (extract(payload, header) < sizeof(struct ip6_hdr)) {
-                return;
-            }
-            args.ipNextHeader = header.ip6_nxt;
-            char addr[INET6_ADDRSTRLEN] = {};
-            inet_ntop(AF_INET6, &header.ip6_src, addr, sizeof(addr));
-            args.srcIp = addr;
-            inet_ntop(AF_INET6, &header.ip6_dst, addr, sizeof(addr));
-            args.dstIp = addr;
-            // TODO: also deal with extension headers
-            if (args.ipNextHeader == IPPROTO_TCP || args.ipNextHeader == IPPROTO_UDP) {
-                extractIpPorts(args, drop(payload, sizeof(header)));
-            }
-            break;
-        }
-        default:
-            break;
+    NetdRsWakeupPacketInfo parsed = {};
+    if (!netd_rs_parse_wakeup_ip_packet(args.ethertype, payload.base(), payload.size(), &parsed)) {
+        return;
     }
+    args.ipNextHeader = parsed.ip_next_header;
+    args.srcIp = parsed.src_ip_str;
+    args.dstIp = parsed.dst_ip_str;
+    if (parsed.src_port >= 0) args.srcPort = parsed.src_port;
+    if (parsed.dst_port >= 0) args.dstPort = parsed.dst_port;
 }
 
 WakeupController::~WakeupController() {

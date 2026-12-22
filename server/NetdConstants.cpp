@@ -34,8 +34,7 @@
 #include "Controllers.h"
 #include "NetdConstants.h"
 #include "IptablesRestoreController.h"
-
-using android::netdutils::ScopedAddrinfo;
+#include "netd_rs.h"
 
 int execIptablesRestoreWithOutput(IptablesTarget target, const std::string& commands,
                                   std::string *output) {
@@ -58,107 +57,16 @@ int execIptablesRestoreCommand(IptablesTarget target, const std::string& table,
  * directory traversal.
  */
 bool isIfaceName(const std::string& name) {
-    size_t i;
-    if ((name.empty()) || (name.size() > IFNAMSIZ)) {
-        return false;
-    }
-
-    /* First character must be alphanumeric */
-    if (!isalnum(name[0])) {
-        return false;
-    }
-
-    for (i = 1; i < name.size(); i++) {
-        if (!isalnum(name[i]) && (name[i] != '_') && (name[i] != '-')
-                && (name[i] != ':') && (name[i] != '.')) {
-            return false;
-        }
-    }
-
-    return true;
+    return netd_rs_is_iface_name(reinterpret_cast<const uint8_t*>(name.data()), name.size());
 }
 
 bool isValidIptablesRestoreString(const std::string& name) {
-    if (name.empty()) return false;
-    for (char c : name) {
-        if (!isalnum(c) && (c != '_') && (c != '-') && (c != ':') && (c != '.')) {
-            return false;
-        }
-    }
-    return true;
+    return netd_rs_is_valid_iptables_str(reinterpret_cast<const uint8_t*>(name.data()),
+                                         name.size());
 }
 
 int parsePrefix(const char *prefix, uint8_t *family, void *address, int size, uint8_t *prefixlen) {
-    if (!prefix || !family || !address || !prefixlen) {
-        return -EFAULT;
-    }
-
-    // Find the '/' separating address from prefix length.
-    const char *slash = strchr(prefix, '/');
-    const char *prefixlenString = slash + 1;
-    if (!slash || !*prefixlenString)
-        return -EINVAL;
-
-    // Convert the prefix length to a uint8_t.
-    char *endptr;
-    unsigned templen;
-    templen = strtoul(prefixlenString, &endptr, 10);
-    if (*endptr || templen > 255) {
-        return -EINVAL;
-    }
-    *prefixlen = templen;
-
-    // Copy the address part of the prefix to a local buffer. We have to copy
-    // because inet_pton and getaddrinfo operate on null-terminated address
-    // strings, but prefix is const and has '/' after the address.
-    std::string addressString(prefix, slash - prefix);
-
-    // Parse the address.
-    addrinfo *rawRes = nullptr;
-    addrinfo hints = {
-        .ai_flags = AI_NUMERICHOST,
-    };
-    int ret = getaddrinfo(addressString.c_str(), nullptr, &hints, &rawRes);
-    if (ret || !rawRes) {
-        return -EINVAL;  // getaddrinfo return values are not errno values.
-    }
-    ScopedAddrinfo res(rawRes);
-
-    // Convert the address string to raw address bytes.
-    void *rawAddress;
-    int rawLength;
-    switch (res->ai_family) {
-        case AF_INET: {
-            if (*prefixlen > 32) {
-                return -EINVAL;
-            }
-            sockaddr_in *sin = (sockaddr_in *) res->ai_addr;
-            rawAddress = &sin->sin_addr;
-            rawLength = 4;
-            break;
-        }
-        case AF_INET6: {
-            if (*prefixlen > 128) {
-                return -EINVAL;
-            }
-            sockaddr_in6 *sin6 = (sockaddr_in6 *) res->ai_addr;
-            rawAddress = &sin6->sin6_addr;
-            rawLength = 16;
-            break;
-        }
-        default: {
-            return -EAFNOSUPPORT;
-        }
-    }
-
-    if (rawLength > size) {
-        return -ENOSPC;
-    }
-
-    *family = res->ai_family;
-    memcpy(address, rawAddress, rawLength);
-
-    return rawLength;
+    return netd_rs_parse_prefix(prefix, family, static_cast<uint8_t*>(address), size, prefixlen);
 }
 
 void blockSigpipe() {

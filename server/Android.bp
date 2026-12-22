@@ -47,6 +47,7 @@ cc_library_static {
     ],
     header_libs: [
         "libnetd_client_headers",
+        "libnetd_rs_headers",
     ],
     srcs: [
         "BandwidthController.cpp",
@@ -80,6 +81,7 @@ cc_library_static {
     ],
     static_libs: [
         "libip_checksum",
+        "libnetd_rs",
         "libtcutils",
         "android.net.platform.flags-aconfig-cc",
     ],
@@ -97,6 +99,7 @@ cc_defaults {
     ],
     header_libs: [
         "libnetd_client_headers",
+        "libnetd_rs_headers",
     ],
     shared_libs: [
         "android.system.net.netd@1.0",
@@ -126,6 +129,7 @@ cc_defaults {
     ],
     static_libs: [
         "libip_checksum",
+        "libnetd_rs",
         "libnetd_server",
         "libsaring_ffi",
         "libtcutils",
@@ -157,10 +161,26 @@ vintf_fragment {
     src: "android.system.net.netd-service.xml",
 }
 
-cc_binary {
+rust_binary {
     name: "netd",
     defaults: [
-        "netd_default_sources",
+        "yasvara_hw_rust_defaults",
+    ],
+    srcs: [
+        "rust/src/bin/netd.rs",
+    ],
+    prefer_rlib: true,
+    rustlibs: [
+        "libnetd_rs_rlib",
+        "libsaring_netd",
+    ],
+    shared_libs: [
+        "libbinder_ndk",
+        "libcrypto",
+        "liblog",
+        "libnetd_resolv",
+        "libnetd_updatable",
+        "libssl",
     ],
     init_rc: ["netd.rc"],
     vintf_fragment_modules: ["android.system.net.netd-service.xml"],
@@ -168,12 +188,6 @@ cc_binary {
         "mainline_tethering_platform_components",
         "netutils-wrapper-1.0",
     ],
-    srcs: [
-        "main.cpp",
-    ],
-    sanitize: {
-        cfi: true,
-    },
 }
 
 cc_binary {
@@ -184,6 +198,10 @@ cc_binary {
     ],
     header_libs: [
         "libnetd_client_headers",
+        "libnetd_rs_headers",
+    ],
+    static_libs: [
+        "libnetd_rs",
     ],
     shared_libs: [
         "libbase",
@@ -218,6 +236,7 @@ cc_test {
     ],
     header_libs: [
         "libnetd_client_headers",
+        "libnetd_rs_headers",
     ],
     tidy_timeout_srcs: [
         "BandwidthControllerTest.cpp",
@@ -244,6 +263,7 @@ cc_test {
     static_libs: [
         "libgmock",
         "libip_checksum",
+        "libnetd_rs",
         "libnetd_server",
         "libnetd_test_tun_interface",
         "libtcutils",
